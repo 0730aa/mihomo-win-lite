@@ -226,18 +226,28 @@ class Core:
             self._log_reader = threading.Thread(target=self._drain_log,
                                                 args=(self.process.stdout,), daemon=True)
             self._log_reader.start()
-            deadline = time.monotonic() + (20 if self.tun else 10)
+            deadline = time.monotonic() + (30 if self.tun else 10)
+            healthy_since = None
             while time.monotonic() < deadline and self.process.poll() is None:
                 try:
                     version = self.call("/version")
                     with socket.create_connection(("127.0.0.1", self.mixed), timeout=.4):
-                        if not self.tun or win_tun.link_present():
+                        if not self.tun:
                             return version
-                    time.sleep(.15)
+                    configured = self.call("/configs").get("tun", {}).get("enable") is True
+                    if configured and win_tun.link_present():
+                        now = time.monotonic()
+                        if healthy_since is None:
+                            healthy_since = now
+                        elif now - healthy_since >= .3 and self.process.poll() is None:
+                            return version
+                    else:
+                        healthy_since = None
                 except (OSError, RuntimeError, ValueError):
-                    time.sleep(.15)
+                    healthy_since = None
+                time.sleep(.15)
             if self.tun:
-                raise RuntimeError("未确认 TUN 网卡已创建，已停止内核。请查看本地 core-runtime.log。")
+                raise RuntimeError("未同时确认 TUN 网卡与内核启用状态，已停止内核。请查看本地 core-runtime.log。")
             raise RuntimeError("内核未就绪。请检查端口、配置或本地 core-runtime.log。")
         except BaseException:
             self.stop()

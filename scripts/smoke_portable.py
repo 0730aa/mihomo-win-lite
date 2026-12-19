@@ -96,7 +96,8 @@ def run(path):
         try:
             with patch("engine.prepare", side_effect=safe_test_profile):
                 assert tun.start(CONFIG)["version"] == EXPECTED
-                assert win_tun.link_present() and tun.call("/configs")["tun"]["enable"]
+                assert win_tun.link_present(), "Windows lost the TUN adapter immediately after readiness"
+                assert tun.call("/configs")["tun"]["enable"], "Mihomo no longer reports active TUN"
                 print("Windows: TUN interface registered in isolated mode (routing and DNS untouched).", flush=True)
         except Exception:
             if tun.launch_log.exists():
