@@ -13,3 +13,5 @@ build/
 .env*
 
 !examples/direct.yaml
+
+!.github/workflows/signing-check.yml

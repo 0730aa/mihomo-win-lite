@@ -1,6 +1,13 @@
 name: Windows build
 on:
   push:
+    paths-ignore:
+      - docs/windows-signing.md
+      - scripts/sign_portable.ps1
+      - .github/workflows/signing-check.yml
+      - .github/workflows/windows.yml
+      - README.md
+      - .gitignore
   pull_request:
   workflow_dispatch:
 permissions:

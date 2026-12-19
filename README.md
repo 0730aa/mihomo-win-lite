@@ -4,6 +4,8 @@ Windows 上的简洁中文 Mihomo（Clash Meta）客户端，带 TUN、系统代
 
 ## 打开便携版
 
+**当前便携测试包未做 Windows 代码签名。** 如果智能应用控制拦截，请保留防护，不要强行运行。发布者参见 [Windows 可信签名流程](docs/windows-signing.md)。
+
 1. 在 [Windows build](https://github.com/0730aa/mihomo-win-lite/actions/workflows/windows.yml) 下载 `MihomoWinLite-v0.1.0-win-x64.zip`，把整个 ZIP 解压到同一个目录。
 2. 打开 `MihomoWinLite.exe`。包内已带 **Mihomo v1.19.35** 和 **MetaCubeXD v1.280.2**，不用安装 Python，也不用另外下载内核和面板。不要单独移出 EXE。
 3. 提供自己的 Clash/Mihomo YAML 或 HTTPS 订阅。包内的「直连测试.yaml」不含代理节点，只用于检查启动与面板。
