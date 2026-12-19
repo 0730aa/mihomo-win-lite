@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.spec
+*.exe
+*.log
+*.zip
+*.yaml
+*.yml
+!.github/workflows/windows.yml
+.env*
