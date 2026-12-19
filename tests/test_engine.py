@@ -1,10 +1,13 @@
+import base64
 import os
+from unittest.mock import MagicMock, patch
 import socket
 import tempfile
 import unittest
 
 import yaml
-from engine import Core, ProfileError, fetch, prepare
+from engine import Core, ProfileError, choose_core, fetch, prepare
+from pathlib import Path
 
 DIRECT = b"""proxies:
   - {name: Backup, type: direct}
@@ -74,6 +77,41 @@ rules: [MATCH,DIRECT]
         self.assertEqual(raw["dns"]["nameserver"], ["192.0.2.53"])
         self.assertNotIn("listen", raw["dns"])
         self.assertEqual(raw["external-ui"], "dashboard")
+
+    def test_packaged_core_wins_over_previous_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            saved = path / "old.exe"
+            saved.touch()
+            official = path / "mihomo.exe"
+            official.touch()
+            self.assertEqual(choose_core(path, str(saved)), (official, "同目录自动识别"))
+            self.assertEqual(choose_core(path, str(official), saved), (saved, "手动选择"))
+            official.unlink()
+            self.assertEqual(choose_core(path, str(saved))[0], saved)
+            self.assertIsNone(choose_core(path, None)[0])
+
+    def test_subscription_negotiates_clash_yaml_without_exposing_url(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = DIRECT
+        with patch("engine.build_opener") as build:
+            build.return_value.open.return_value = response
+            self.assertEqual(fetch("https://example.test/public-synthetic-test"), DIRECT)
+            request = build.return_value.open.call_args.args[0]
+            self.assertEqual(request.get_header("User-agent"), "Clash.Meta")
+            self.assertEqual(build.call_args.args[0].proxies, {})
+        with patch("engine.ProxyHandler") as proxy, patch("engine.build_opener") as build:
+            build.return_value.open.return_value = response
+            fetch("https://example.test/public-synthetic-test", use_system_proxy=True)
+            proxy.assert_called_once_with()
+
+    def test_distinguishes_encoded_list_and_html_without_showing_content(self):
+        text = b"ss://synthetic-only@reserved.example:9999"
+        with self.assertRaisesRegex(ProfileError, "节点清单") as err:
+            prepare(base64.b64encode(text), 7890, 9090, "test")
+        self.assertNotIn("synthetic-only", str(err.exception))
+        with self.assertRaisesRegex(ProfileError, "网页"):
+            prepare(b"<!doctype html><html>example</html>", 7890, 9090, "test")
 
     def test_subscription_https_only(self):
         for url in ("http://example.test", "file:///test.yaml", "https://a:b@example.test", "https://example.test/#fragment"):

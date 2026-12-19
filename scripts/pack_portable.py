@@ -25,7 +25,7 @@ ASSETS = {
     "metacubexd.tgz": (PANEL_URL, PANEL_SHA, 8 * 1024 * 1024),
     "MetaCubeXD-LICENSE.txt": (LICENSE_URL, LICENSE_SHA, 128 * 1024),
 }
-TOP = "MihomoWinLite-v0.1.1-win-x64"
+TOP = "MihomoWinLite-v0.1.2-win-x64"
 
 def asset(name, directory, cache):
     url, expected, size_limit = ASSETS[name]

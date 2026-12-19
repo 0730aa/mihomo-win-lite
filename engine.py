@@ -1,5 +1,8 @@
 """Mihomo profile preparation and loopback API; no Windows dependencies."""
+import base64
+import binascii
 import http.client
+import re
 import json
 import secrets
 import socket
@@ -15,6 +18,7 @@ import win_tun
 
 MAX_PROFILE = 4 * 1024 * 1024
 MAX_API = 4 * 1024 * 1024
+SUBSCRIPTION_USER_AGENT = "Clash.Meta"
 MODES = ("rule", "global", "direct")
 REMOVED = (
     "external-controller-pipe", "external-controller-unix", "external-controller-tls",
@@ -31,17 +35,40 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def fetch(url):
-    target = urlsplit(url.strip())
+def fetch(url, use_system_proxy=False):
+    link = url.strip()
+    target = urlsplit(link)
     if target.scheme != "https" or not target.hostname or target.username or target.password or target.fragment:
         raise ProfileError("请输入不带用户名、密码或片段的 HTTPS 订阅链接。")
-    # No environment/system proxy or redirects: do not leak a subscription URL to them.
-    request = Request(url.strip(), headers={"User-Agent": "mihomo", "Accept": "*/*"})
-    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=12) as response:
+    # The client family negotiates a full Clash YAML with compatible providers.
+    # Never follow redirects or print the URL. A proxy is used only by explicit choice.
+    request = Request(link, headers={"User-Agent": SUBSCRIPTION_USER_AGENT, "Accept": "*/*"})
+    proxy = ProxyHandler() if use_system_proxy else ProxyHandler({})
+    with build_opener(proxy, NoRedirect()).open(request, timeout=20) as response:
         blob = response.read(MAX_PROFILE + 1)
     if len(blob) > MAX_PROFILE:
         raise ProfileError("配置大于 4 MiB。")
     return blob
+
+_NODE_URI = re.compile(rb"(?mi)^\s*(?:ss|ssr|vless|vmess|hy2|hysteria2?|trojan|tuic|socks5?)://")
+
+def format_hint(blob):
+    raw = blob.lstrip(b"\xef\xbb\xbf \r\n\t")
+    if re.match(rb"(?i)<(?:!doctype|html|head|body|script|title)\b", raw):
+        return "地址返回了网页而不是 Clash YAML。请在服务商页面复制 Clash Meta/Mihomo 专用订阅。"
+    if _NODE_URI.search(raw[:256_000]):
+        return "地址返回了节点链接清单，而不是 Clash YAML。请用服务商提供的 Clash Meta/Mihomo 订阅。"
+    if len(raw) <= 256_000:
+        encoded = b"".join(raw.split()).rstrip(b"=")
+        if encoded and re.fullmatch(rb"[A-Za-z0-9_+/\-]+", encoded):
+            try:
+                decoded = base64.b64decode(encoded + b"=" * (-len(encoded) % 4),
+                                           altchars=b"-_", validate=True)
+                if _NODE_URI.search(decoded):
+                    return "地址返回了编码后的节点清单，而不是 Clash YAML。请用服务商提供的 Clash Meta/Mihomo 订阅。"
+            except (ValueError, binascii.Error):
+                pass
+    return None
 
 def bounded_yaml(blob):
     """Accept common YAML anchors, but reject cycles and excessive expansion."""
@@ -86,9 +113,9 @@ def prepare(blob, mixed, api, secret, dashboard=False, tun=False):
     try:
         config = bounded_yaml(blob)
     except (yaml.YAMLError, UnicodeError, RecursionError):
-        raise ProfileError("不是有效的 Clash/Mihomo YAML。") from None
+        raise ProfileError(format_hint(blob) or "不是有效的 Clash/Mihomo YAML。") from None
     if not isinstance(config, dict) or not all(isinstance(k, str) for k in config):
-        raise ProfileError("需要完整的 Clash/Mihomo YAML 配置，不支持节点链接列表。")
+        raise ProfileError(format_hint(blob) or "需要完整的 Clash/Mihomo YAML 配置。")
     if not any(k in config for k in ("rules", "proxies", "proxy-providers", "proxy-groups")):
         raise ProfileError("未找到 Clash 规则、代理节点、策略组或订阅提供器。")
     for key in REMOVED:
@@ -117,6 +144,19 @@ def prepare(blob, mixed, api, secret, dashboard=False, tun=False):
     if dashboard:
         config["external-ui"] = "dashboard"
     return yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
+
+def choose_core(directory, saved=None, manual=None):
+    """Prefer the packaged core to stale preferences, without searching PATH."""
+    base = Path(directory)
+    if manual and Path(manual).is_file():
+        return Path(manual), "手动选择"
+    bundled = base / "mihomo.exe"
+    if bundled.is_file():
+        return bundled, "同目录自动识别"
+    # An explicitly selected core remains valid when running the source-only app.
+    if saved and isinstance(saved, str) and Path(saved).is_file():
+        return Path(saved), "上次选择"
+    return None, "未找到同目录的 mihomo.exe"
 
 def atomic_write(path, value):
     tmp = path.with_suffix(path.suffix + ".tmp")

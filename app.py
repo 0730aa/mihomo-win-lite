@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 import webbrowser
 
 from dashboard import VERSION as DASHBOARD_VERSION, fetch_dashboard, install_dashboard
-from engine import Core, MODES, MAX_PROFILE, ProfileError, atomic_write, fetch, prepare
+from engine import Core, MODES, MAX_PROFILE, ProfileError, atomic_write, choose_core, fetch, prepare
 from winproxy import SystemProxy
 import win_tun
 
@@ -59,8 +59,8 @@ class App:
         self.proxy.restore()
         panel_warning = bundled_panel(home)
         root.title(APP)
-        root.minsize(680, 470)
-        root.geometry("760x500")
+        root.minsize(680, 520)
+        root.geometry("760x550")
         root.protocol("WM_DELETE_WINDOW", self.close)
         ttk.Style().configure("Heading.TLabel", font=("Microsoft YaHei UI", 20, "bold"))
         main = ttk.Frame(root, padding=22)
@@ -72,13 +72,19 @@ class App:
         setup.pack(fill="x")
         self.profile_text = tk.StringVar(value="已保存一个配置" if self.profile.exists() else "尚未导入")
         ttk.Label(setup, textvariable=self.profile_text).pack(anchor="w")
+        self.core_label = tk.StringVar()
+        ttk.Label(setup, textvariable=self.core_label).pack(anchor="w", pady=(3, 0))
+        self.detect_core()
         row = ttk.Frame(setup)
         row.pack(fill="x", pady=(7, 0))
         self.controls = []
         self.button(row, "导入 YAML", self.import_file)
         self.button(row, "导入 HTTPS 订阅", self.import_url)
-        self.button(row, "选择内核", self.pick_core)
+        self.button(row, "更换内核（可选）", self.pick_core)
         ttk.Button(row, text="官方内核下载", command=lambda: webbrowser.open(RELEASES)).pack(side="left", padx=(0, 7))
+        self.use_sub_proxy = tk.BooleanVar(value=False)
+        self.sub_proxy_box = ttk.Checkbutton(setup, text="下载订阅时使用系统代理（可选）", variable=self.use_sub_proxy)
+        self.sub_proxy_box.pack(anchor="w", pady=(5, 0))
         run = ttk.LabelFrame(main, text=" 连接 ", padding=11)
         run.pack(fill="x", pady=(12, 0))
         row = ttk.Frame(run)
@@ -140,7 +146,7 @@ class App:
         running = self.core is not None
         for ctrl in self.controls:
             ctrl.configure(state="disabled" if self.busy else "normal")
-        for ctrl in (self.start_btn, self.mixed, self.api, self.tun_btn, *self.controls[:3]):
+        for ctrl in (self.start_btn, self.mixed, self.api, self.tun_btn, self.sub_proxy_box, *self.controls[:3]):
             ctrl.configure(state="disabled" if self.busy or running else "normal")
         for ctrl in (self.stop_btn, self.proxy_btn, self.apply_btn):
             ctrl.configure(state="normal" if running and not self.busy else "disabled")
@@ -188,9 +194,10 @@ class App:
             try:
                 value = work()
             except HTTPError as exc:
-                self.results.put((failed, f"订阅服务返回 HTTP {exc.code}。首版不跟随跳转。", True))
+                hint = ("请复制服务商的最终 HTTPS 订阅地址。" if 300 <= exc.code < 400 else "请检查订阅是否有效。")
+                self.results.put((failed, f"订阅服务返回 HTTP {exc.code}。{hint}", True))
             except (URLError, TimeoutError):
-                self.results.put((failed, "请求失败或超时。请检查网络与订阅地址。", True))
+                self.results.put((failed, "无法连接订阅服务。检查网络；若本机需经系统代理访问，可勾选后再试。", True))
             except (ProfileError, RuntimeError) as exc:
                 self.results.put((failed, str(exc), True))
             except Exception as exc:
@@ -245,7 +252,17 @@ class App:
     def import_url(self):
         url = simpledialog.askstring("HTTPS 订阅", "粘贴可信的 Clash YAML 订阅链接。链接不会保存：", show="•")
         if url:
-            self.task(lambda: self.save_profile(fetch(url)), lambda _: self.profile_text.set("已导入 HTTPS 订阅"))
+            proxy = self.use_sub_proxy.get()
+            self.task(lambda: self.save_profile(fetch(url, use_system_proxy=proxy)),
+                      lambda _: self.profile_text.set("已导入 HTTPS 订阅"))
+
+    def detect_core(self):
+        path, source = choose_core(bundle_dir(), self.saved.get("core"), self.core_override)
+        if path:
+            self.core_label.set(f"内核：{path.name} · {source}")
+        else:
+            self.core_label.set(f"内核：{source}。请解压整个 ZIP，不要只移动启动器。")
+        return path
 
     def pick_core(self):
         path = filedialog.askopenfilename(title="选择从官方发行页下载并解压的 Mihomo", filetypes=[("内核程序", "*.exe")])
@@ -253,7 +270,8 @@ class App:
             self.core_override = Path(path)
             self.saved["core"] = path
             self.write_settings()
-            self.status.set("已选择内核 · 可启动")
+            self.detect_core()
+            self.status.set("已更换内核 · 可启动")
 
     def write_settings(self):
         atomic_write(self.settings, json.dumps(self.saved, ensure_ascii=False))
@@ -261,12 +279,9 @@ class App:
     def start(self):
         if not self.profile.is_file():
             return messagebox.showinfo(APP, "请先导入 Clash YAML 配置。")
-        packaged_core = bundle_dir() / "mihomo.exe"
-        executable = self.core_override or (
-            packaged_core if packaged_core.is_file() else Path(self.saved.get("core", str(packaged_core)))
-        )
-        if not executable.is_file():
-            return messagebox.showinfo(APP, "请选择官方 Mihomo 内核，或把 mihomo.exe 放在程序同一目录。")
+        executable = self.detect_core()
+        if executable is None:
+            return messagebox.showinfo(APP, "未找到内核。请整包解压并保留同目录的 mihomo.exe；从源码运行时也可手动选择官方内核。")
         try:
             mixed, api = int(self.mixed.get()), int(self.api.get())
             if not (1024 <= mixed <= 65535 and 1024 <= api <= 65535 and mixed != api):
