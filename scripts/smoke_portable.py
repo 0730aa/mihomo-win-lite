@@ -61,6 +61,11 @@ def run(path):
                 raise AssertionError("Final ZIP is damaged")
             z.extractall(base)
         app, exe = root / "MihomoWinLite.exe", root / "mihomo.exe"
+        (root / "config.yaml").write_bytes((root / "config.tun.example.yaml").read_bytes())
+        subprocess.run(["cmd.exe", "/d", "/c", "start-core.bat", "--check"],
+                       cwd=root, timeout=60, check=True)
+        assert (root / "panel-v1.280.2" / "index.html").is_file()
+        print("Windows: BAT validated the real bundled core, TUN config and panel.", flush=True)
         assert app.read_bytes()[:2] == b"MZ" and exe.read_bytes()[:2] == b"MZ"
         home = base / "test profile"
         home.mkdir()

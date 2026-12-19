@@ -6,10 +6,20 @@ Windows 上的简洁中文 Mihomo（Clash Meta）客户端，带 TUN、系统代
 
 **当前便携测试包未做 Windows 代码签名。** 如果智能应用控制拦截，请保留防护，不要强行运行。发布者参见 [Windows 可信签名流程](docs/windows-signing.md)。
 
-1. 在 [Windows build](https://github.com/0730aa/mihomo-win-lite/actions/workflows/windows.yml) 下载 `MihomoWinLite-v0.1.0-win-x64.zip`，把整个 ZIP 解压到同一个目录。
+1. 在 [Windows build](https://github.com/0730aa/mihomo-win-lite/actions/workflows/windows.yml) 下载 `MihomoWinLite-v0.1.1-win-x64.zip`，把整个 ZIP 解压到同一个目录。
 2. 打开 `MihomoWinLite.exe`。包内已带 **Mihomo v1.19.35** 和 **MetaCubeXD v1.280.2**，不用安装 Python，也不用另外下载内核和面板。不要单独移出 EXE。
 3. 提供自己的 Clash/Mihomo YAML 或 HTTPS 订阅。包内的「直连测试.yaml」不含代理节点，只用于检查启动与面板。
 4. 启动后点「打开本机面板」。如需设置后端，填窗口显示的 API 端口（默认 `http://127.0.0.1:9090`），再使用「复制当前 API 密钥」填入面板。密钥每次启动重新产生，不会拼进网址。
+
+## BAT 启动内核和本地面板
+
+便携包中的 `start-core.bat` 可直接启动原版 `mihomo.exe`，不调用窗口版启动器。
+
+1. 将可信的 Clash/Mihomo YAML 存为 `config.yaml`，放在 BAT 同一目录。BAT 不导入订阅链接，也不会覆盖你的配置。
+2. 要用 TUN，在自己的配置中启用 TUN，并以管理员身份运行 BAT。包里的 `config.tun.example.yaml` 只用于参考或直连测试，没有代理节点。请先退出其它代理或 VPN。
+3. 内核的本地控制接口就绪后，BAT 打开 `http://127.0.0.1:9090/ui/`；面板密钥在 BAT 窗口中，每次启动重新生成。保持窗口打开，按 Ctrl+C 停止内核。不要公开截图里的密钥。
+
+这个入口不修改 Windows 安全设置。如果 Windows 拦截 `mihomo.exe` 本身，BAT 仍不能运行它。从 BAT 进入时，端口、DNS 和 TUN 等网络设置由你自己的 YAML 决定。
 
 ## 启动 TUN
 

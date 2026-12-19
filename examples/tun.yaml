@@ -1,0 +1,23 @@
+# Copy to config.yaml only for a direct-connect test. No upstream proxy is configured.
+allow-lan: false
+bind-address: 127.0.0.1
+mixed-port: 7890
+mode: rule
+tun:
+  enable: true
+  device: MihomoWinLiteTUN
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: true
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+dns:
+  enable: true
+  default-nameserver: [1.1.1.1, 8.8.8.8]
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+rules:
+  - MATCH,DIRECT

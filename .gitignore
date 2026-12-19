@@ -15,3 +15,8 @@ build/
 !examples/direct.yaml
 
 !.github/workflows/signing-check.yml
+
+!examples/tun.yaml
+config.yaml
+panel-v*/
+metacubexd.tgz

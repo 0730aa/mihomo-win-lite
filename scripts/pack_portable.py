@@ -25,7 +25,7 @@ ASSETS = {
     "metacubexd.tgz": (PANEL_URL, PANEL_SHA, 8 * 1024 * 1024),
     "MetaCubeXD-LICENSE.txt": (LICENSE_URL, LICENSE_SHA, 128 * 1024),
 }
-TOP = "MihomoWinLite-v0.1.0-win-x64"
+TOP = "MihomoWinLite-v0.1.1-win-x64"
 
 def asset(name, directory, cache):
     url, expected, size_limit = ASSETS[name]
@@ -72,6 +72,10 @@ def make(app, output, cache=None):
         shutil.copy2(all_assets["mihomo-source.tar.gz"], notices / "Mihomo-v1.19.35-source.tar.gz")
         shutil.copy2(all_assets["MetaCubeXD-LICENSE.txt"], notices / "MetaCubeXD-LICENSE.txt")
         shutil.copy2(ROOT / "README.md", stage / "README.md")
+        shutil.copy2(ROOT / "examples" / "tun.yaml", stage / "config.tun.example.yaml")
+        # Use Windows line endings independently of the build workstation.
+        bat = (ROOT / "start-core.bat").read_text(encoding="ascii")
+        (stage / "start-core.bat").write_bytes(bat.replace("\n", "\r\n").encode("ascii"))
         shutil.copy2(ROOT / "examples" / "direct.yaml", stage / "直连测试.yaml")
         (notices / "UPSTREAM.md").write_text(
             f"# Upstream components\n\n"
