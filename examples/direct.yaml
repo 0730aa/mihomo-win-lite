@@ -1,0 +1,4 @@
+# 仅用于验证客户端和面板，不含代理节点。
+mode: rule
+rules:
+  - MATCH,DIRECT

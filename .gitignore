@@ -11,3 +11,5 @@ build/
 *.yml
 !.github/workflows/windows.yml
 .env*
+
+!examples/direct.yaml

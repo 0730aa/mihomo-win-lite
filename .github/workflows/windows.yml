@@ -17,7 +17,11 @@ jobs:
       - run: python -m pip install -r requirements.txt pyinstaller==6.15.0
       - run: python -m unittest discover -s tests -v
       - run: python -m PyInstaller --clean --noconfirm --windowed --onefile --name MihomoWinLite app.py
-      - uses: actions/upload-artifact@v4
+      - run: python scripts/pack_portable.py
+      - name: Test portable core, dashboard and TUN on Windows
+        run: python scripts/smoke_portable.py dist/MihomoWinLite-v0.1.0-win-x64.zip
+      - uses: actions/upload-artifact@v7
         with:
-          name: MihomoWinLite-win-x64
-          path: dist/MihomoWinLite.exe
+          path: dist/MihomoWinLite-v0.1.0-win-x64.zip
+          archive: false
+          if-no-files-found: error

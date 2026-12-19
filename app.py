@@ -19,6 +19,22 @@ MODES_ZH = dict(zip(MODES, ("规则", "全局", "直连")))
 RELEASES = "https://github.com/MetaCubeX/mihomo/releases"
 APP = "Mihomo Win Lite"
 
+def bundle_dir():
+    entry = sys.executable if getattr(sys, "frozen", False) else __file__
+    return Path(entry).resolve().parent
+
+def bundled_panel(home):
+    archive = bundle_dir() / "metacubexd.tgz"
+    if not archive.is_file() or (home / "dashboard" / "index.html").is_file():
+        return None
+    try:
+        from dashboard import MAX_DOWNLOAD
+        with archive.open("rb") as file:
+            install_dashboard(home, file.read(MAX_DOWNLOAD + 1))
+    except (OSError, RuntimeError, ValueError):
+        return "内置面板校验或安装失败。可检查压缩包是否完整。"
+    return None
+
 class App:
     def __init__(self, root, home):
         self.root, self.home = root, home
@@ -30,6 +46,7 @@ class App:
         self.results = queue.Queue()
         self.profile = home / "profile.yaml"
         self.settings = home / "settings.json"
+        self.core_override = None
         if self.settings.exists():
             try:
                 self.saved = json.loads(self.settings.read_text(encoding="utf-8"))
@@ -40,6 +57,7 @@ class App:
         else:
             self.saved = {}
         self.proxy.restore()
+        panel_warning = bundled_panel(home)
         root.title(APP)
         root.minsize(680, 470)
         root.geometry("760x500")
@@ -48,7 +66,7 @@ class App:
         main = ttk.Frame(root, padding=22)
         main.pack(fill="both", expand=True)
         ttk.Label(main, text=APP, style="Heading.TLabel").pack(anchor="w")
-        self.status = tk.StringVar(value="未启动 · 完成配置后开启代理")
+        self.status = tk.StringVar(value=panel_warning or "未启动 · 导入配置后启动")
         ttk.Label(main, textvariable=self.status).pack(anchor="w", pady=(4, 16))
         setup = ttk.LabelFrame(main, text=" 配置与内核 ", padding=11)
         setup.pack(fill="x")
@@ -232,6 +250,7 @@ class App:
     def pick_core(self):
         path = filedialog.askopenfilename(title="选择从官方发行页下载并解压的 Mihomo", filetypes=[("内核程序", "*.exe")])
         if path:
+            self.core_override = Path(path)
             self.saved["core"] = path
             self.write_settings()
             self.status.set("已选择内核 · 可启动")
@@ -242,8 +261,10 @@ class App:
     def start(self):
         if not self.profile.is_file():
             return messagebox.showinfo(APP, "请先导入 Clash YAML 配置。")
-        base = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
-        executable = Path(self.saved.get("core", str(base / "mihomo.exe")))
+        packaged_core = bundle_dir() / "mihomo.exe"
+        executable = self.core_override or (
+            packaged_core if packaged_core.is_file() else Path(self.saved.get("core", str(packaged_core)))
+        )
         if not executable.is_file():
             return messagebox.showinfo(APP, "请选择官方 Mihomo 内核，或把 mihomo.exe 放在程序同一目录。")
         try:
